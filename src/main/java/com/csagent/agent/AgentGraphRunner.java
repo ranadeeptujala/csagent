@@ -60,7 +60,7 @@ public class AgentGraphRunner {
 
     String ensureThreadId(String threadId) {
         if (threadId != null && !threadId.isBlank()) {
-            return threadId.strip();
+            return AgentThreadIds.requireValid(threadId);
         }
         return "thread-" + UUID.randomUUID();
     }

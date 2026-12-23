@@ -557,6 +557,7 @@ function HitlFields({ hitlMode, setHitlMode, threadId, setThreadId, useRagOnly, 
             onChange={(e) => setThreadId(e.target.value)}
             placeholder="auto"
             autoComplete="off"
+            maxLength={128}
           />
         </label>
       </div>

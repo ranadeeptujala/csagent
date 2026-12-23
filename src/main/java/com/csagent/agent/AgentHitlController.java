@@ -7,6 +7,7 @@ import java.util.Objects;
 import org.bsc.langgraph4j.agent.AgentEx;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -23,19 +24,28 @@ public class AgentHitlController {
     private final AgentGraphRunner graphRunner;
     private final AgentHitlReplyStore replyStore;
     private final AgentHitlRejectCounter rejectCounter;
+    private final AgentGroundingEnforcer groundingEnforcer;
+    private final boolean strictGrounding;
 
     public AgentHitlController(
-            AgentGraphRunner graphRunner, AgentHitlReplyStore replyStore, AgentHitlRejectCounter rejectCounter) {
+            AgentGraphRunner graphRunner,
+            AgentHitlReplyStore replyStore,
+            AgentHitlRejectCounter rejectCounter,
+            AgentGroundingEnforcer groundingEnforcer,
+            @Value("${app.agent.strict-grounding:true}") boolean strictGrounding) {
         this.graphRunner = graphRunner;
         this.replyStore = replyStore;
         this.rejectCounter = rejectCounter;
+        this.groundingEnforcer = groundingEnforcer;
+        this.strictGrounding = strictGrounding;
     }
 
     @GetMapping("/status")
     public Map<String, Object> status(@RequestParam("threadId") String threadId) {
+        String validThreadId = AgentThreadIds.requireValid(threadId);
         var map = new LinkedHashMap<String, Object>();
-        map.put("threadId", threadId);
-        replyStore.get(threadId).ifPresentOrElse(
+        map.put("threadId", validThreadId);
+        replyStore.get(validThreadId).ifPresentOrElse(
                 pending -> {
                     map.put("awaitingReplyReview", true);
                     map.put("draftReply", pending.draftReply());
@@ -50,6 +60,7 @@ public class AgentHitlController {
         String phase = request.phase() != null ? request.phase().strip().toLowerCase() : "tool";
         String threadId = graphRunner.ensureThreadId(request.threadId());
         AgentHitlMode mode = AgentHitlMode.parse(request.hitlMode() != null ? request.hitlMode() : "full");
+        AgentEx.ApprovalState decision = parseDecision(request.decision());
         AgentGraphRunner.RunResult result;
 
         AgentHitlRejectCounter.Snapshot snapshot = null;
@@ -58,34 +69,39 @@ public class AgentHitlController {
             var pending = replyStore
                     .remove(threadId)
                     .orElseThrow(() -> new IllegalArgumentException("No pending reply for threadId=" + threadId));
-            if ("REJECTED".equalsIgnoreCase(request.decision())) {
-                int attempt = rejectCounter.incrementReplyReject(threadId);
-                int max = rejectCounter.maxRetries();
-                snapshot = new AgentHitlRejectCounter.Snapshot(attempt, max);
-                if (attempt > max) {
-                    result = AgentGraphRunner.RunResult.completed(
-                            threadId,
-                            pending.userMessage(),
-                            "Maximum reply rejections (" + max + ") reached for this thread. Escalate manually.");
-                }
-                else {
-                    result = graphRunner.retryAfterReplyRejection(
-                            threadId, mode, pending.userMessage(), pending.draftReply(), attempt, max);
-                    if ("awaiting_reply_review".equals(result.status())) {
-                        replyStore.put(threadId, result.message(), result.reply());
+            try {
+                if (decision == AgentEx.ApprovalState.REJECTED) {
+                    int attempt = rejectCounter.incrementReplyReject(threadId);
+                    int max = rejectCounter.maxRetries();
+                    snapshot = new AgentHitlRejectCounter.Snapshot(attempt, max);
+                    if (attempt > max) {
+                        result = AgentGraphRunner.RunResult.completed(
+                                threadId,
+                                pending.userMessage(),
+                                "Maximum reply rejections (" + max + ") reached for this thread. Escalate manually.");
+                    }
+                    else {
+                        result = graphRunner.retryAfterReplyRejection(
+                                threadId, mode, pending.userMessage(), pending.draftReply(), attempt, max);
+                        if ("awaiting_reply_review".equals(result.status())) {
+                            replyStore.put(threadId, result.message(), result.reply());
+                        }
                     }
                 }
+                else {
+                    rejectCounter.reset(threadId);
+                    String reply = request.editedReply() != null && !request.editedReply().isBlank()
+                            ? request.editedReply().strip()
+                            : pending.draftReply();
+                    result = AgentGraphRunner.RunResult.completed(threadId, pending.userMessage(), reply);
+                }
             }
-            else {
-                rejectCounter.reset(threadId);
-                String reply = request.editedReply() != null && !request.editedReply().isBlank()
-                        ? request.editedReply().strip()
-                        : pending.draftReply();
-                result = AgentGraphRunner.RunResult.completed(threadId, pending.userMessage(), reply);
+            catch (RuntimeException ex) {
+                replyStore.put(threadId, pending.userMessage(), pending.draftReply());
+                throw ex;
             }
         }
         else {
-            AgentEx.ApprovalState decision = parseDecision(request.decision());
             String message = request.message() != null ? request.message() : "";
             if (decision == AgentEx.ApprovalState.REJECTED) {
                 int attempt = rejectCounter.incrementToolReject(threadId);
@@ -93,10 +109,11 @@ public class AgentHitlController {
                 snapshot = new AgentHitlRejectCounter.Snapshot(attempt, max);
                 if (attempt > max) {
                     return response(
-                            AgentGraphRunner.RunResult.completed(
-                                    threadId,
-                                    message,
-                                    "Maximum tool rejections (" + max + ") reached for this thread. Escalate manually."),
+                            applyGrounding(
+                                    AgentGraphRunner.RunResult.completed(
+                                            threadId,
+                                            message,
+                                            "Maximum tool rejections (" + max + ") reached for this thread. Escalate manually.")),
                             snapshot);
                 }
             }
@@ -115,15 +132,33 @@ public class AgentHitlController {
             }
         }
 
+        result = applyGrounding(result);
         log.info("Agent HITL resume: threadId={} phase={} status={}", threadId, phase, result.status());
         return response(result, snapshot);
     }
 
+    private AgentGraphRunner.RunResult applyGrounding(AgentGraphRunner.RunResult result) {
+        if (strictGrounding && "completed".equals(result.status()) && result.reply() != null) {
+            String grounded = groundingEnforcer.enforce(result.message(), result.reply());
+            if (!grounded.equals(result.reply())) {
+                return AgentGraphRunner.RunResult.completed(result.threadId(), result.message(), grounded);
+            }
+        }
+        return result;
+    }
+
     private static AgentEx.ApprovalState parseDecision(String raw) {
-        if (raw != null && "REJECTED".equalsIgnoreCase(raw.strip())) {
+        if (raw == null || raw.isBlank()) {
+            throw new IllegalArgumentException("decision must be APPROVED or REJECTED");
+        }
+        String decision = raw.strip();
+        if ("REJECTED".equalsIgnoreCase(decision)) {
             return AgentEx.ApprovalState.REJECTED;
         }
-        return AgentEx.ApprovalState.APPROVED;
+        if ("APPROVED".equalsIgnoreCase(decision)) {
+            return AgentEx.ApprovalState.APPROVED;
+        }
+        throw new IllegalArgumentException("decision must be APPROVED or REJECTED");
     }
 
     static Map<String, Object> response(AgentGraphRunner.RunResult result) {

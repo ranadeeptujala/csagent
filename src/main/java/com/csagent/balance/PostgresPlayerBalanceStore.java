@@ -24,29 +24,23 @@ public class PostgresPlayerBalanceStore implements PlayerBalanceStore {
 
     @Override
     public Optional<PlayerBalance> findByPlayerId(String playerId) {
-        try {
-            var rows = jdbc.query(
-                    """
-                    SELECT player_id, balance
-                    FROM players
-                    WHERE player_id = ?
-                    """,
-                    (rs, rowNum) -> new PlayerBalance(
-                            rs.getString("player_id"),
-                            rs.getBigDecimal("balance"),
-                            "USD",
-                            sourceName()),
-                    playerId);
-            if (rows.isEmpty()) {
-                log.info("Postgres balance: no row for playerId={}", playerId);
-                return Optional.empty();
-            }
-            return Optional.of(rows.getFirst());
-        }
-        catch (Exception ex) {
-            log.warn("Postgres player balance lookup failed playerId={}: {}", playerId, ex.toString());
+        var rows = jdbc.query(
+                """
+                SELECT player_id, balance
+                FROM players
+                WHERE player_id = ?
+                """,
+                (rs, rowNum) -> new PlayerBalance(
+                        rs.getString("player_id"),
+                        rs.getBigDecimal("balance"),
+                        "USD",
+                        sourceName()),
+                playerId);
+        if (rows.isEmpty()) {
+            log.info("Postgres balance: no row for playerId={}", playerId);
             return Optional.empty();
         }
+        return Optional.of(rows.getFirst());
     }
 
     @Override

@@ -15,6 +15,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 
+import com.csagent.agent.AgentThreadIds;
+
 /**
  * LangGraph4j checkpoints in Postgres (survives JVM restart). Uses {@link FileSystemSaver} binary format.
  */
@@ -95,11 +97,16 @@ public class PostgresCheckpointSaver extends FileSystemSaver {
 
     /** Same path layout as {@link FileSystemSaver} (thread-&lt;id&gt;.saver). */
     private static Path checkpointFile(RunnableConfig config) {
-        String threadId = config.threadId().orElse(BaseCheckpointSaver.THREAD_ID_DEFAULT);
-        return CHECKPOINT_WORK_DIR.resolve("thread-" + threadId + EXTENSION);
+        String threadId = effectiveThreadId(config);
+        Path workDir = CHECKPOINT_WORK_DIR.toAbsolutePath().normalize();
+        Path localFile = workDir.resolve("thread-" + threadId + EXTENSION).normalize();
+        if (!localFile.startsWith(workDir)) {
+            throw new IllegalArgumentException("threadId resolves outside the checkpoint directory");
+        }
+        return localFile;
     }
 
     private static String effectiveThreadId(RunnableConfig config) {
-        return config.threadId().orElse(BaseCheckpointSaver.THREAD_ID_DEFAULT);
+        return AgentThreadIds.requireValid(config.threadId().orElse(BaseCheckpointSaver.THREAD_ID_DEFAULT));
     }
 }

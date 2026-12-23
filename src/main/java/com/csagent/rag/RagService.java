@@ -15,6 +15,8 @@ import org.springframework.ai.reader.pdf.PagePdfDocumentReader;
 import org.springframework.ai.reader.pdf.config.PdfDocumentReaderConfig;
 import org.springframework.ai.transformer.splitter.TokenTextSplitter;
 import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.ai.vectorstore.filter.FilterExpressionBuilder;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,11 +38,15 @@ public class RagService {
 
     private final TokenTextSplitter textSplitter;
 
+    private final ObjectProvider<RunbookSearchService> runbookSearchService;
+
     public RagService(
             VectorStore vectorStore,
+            ObjectProvider<RunbookSearchService> runbookSearchService,
             @Value("${app.rag.chunk-size:800}") int chunkSize,
             @Value("${app.rag.chunk-overlap:100}") int chunkOverlap) {
         this.vectorStore = vectorStore;
+        this.runbookSearchService = runbookSearchService;
         this.textSplitter = TokenTextSplitter.builder()
                 .withChunkSize(chunkSize)
                 .withMinChunkSizeChars(chunkOverlap)
@@ -52,7 +58,7 @@ public class RagService {
         Map<String, Object> metadata = baseMetadata(source, "text", extraMetadata);
         List<Document> chunks = textSplitter.apply(List.of(new Document(text, metadata)));
         log.info("Ingest text step: {} chunks from source={}", chunks.size(), source);
-        vectorStore.add(chunks);
+        replaceChunksForSource(source, chunks);
         log.info("Ingest text step: wrote {} vectors to store for source={}", chunks.size(), source);
         return chunks.size();
     }
@@ -93,7 +99,7 @@ public class RagService {
 
         List<Document> chunks = textSplitter.apply(pages);
         log.info("Ingest PDF step: {} chunks from source={}", chunks.size(), source);
-        vectorStore.add(chunks);
+        replaceChunksForSource(source, chunks);
         log.info("Ingest PDF step: wrote {} vectors for source={}", chunks.size(), source);
         return chunks.size();
     }
@@ -132,7 +138,7 @@ public class RagService {
                         .metadata("doc_type", "runbook")
                         .build();
                 List<Document> chunks = textSplitter.apply(List.of(document));
-                vectorStore.add(chunks);
+                replaceChunksForSource(filename, chunks);
                 totalChunks += chunks.size();
                 log.info("Seed/ingest classpath step: {} indexed {} chunks", filename, chunks.size());
             }
@@ -154,6 +160,21 @@ public class RagService {
         }
         log.info("Ingest directory step: total {} chunks", total);
         return total;
+    }
+
+    private void replaceChunksForSource(String source, List<Document> chunks) {
+        if (source != null && !source.isBlank()) {
+            var filters = new FilterExpressionBuilder();
+            vectorStore.delete(filters.eq("source", source).build());
+            log.info("Ingest replace step: removed prior vectors for source={}", source);
+        }
+        if (chunks != null && !chunks.isEmpty()) {
+            vectorStore.add(chunks);
+        }
+        RunbookSearchService search = runbookSearchService.getIfAvailable();
+        if (search != null) {
+            search.invalidateCache();
+        }
     }
 
     private static Map<String, Object> baseMetadata(String source, String format, Map<String, Object> extra) {

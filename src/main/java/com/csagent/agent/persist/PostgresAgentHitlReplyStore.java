@@ -48,9 +48,15 @@ public class PostgresAgentHitlReplyStore implements AgentHitlReplyStore {
 
     @Override
     public Optional<PendingReply> remove(String threadId) {
-        Optional<PendingReply> found = get(threadId);
-        jdbc.update("DELETE FROM agent_thread_hitl_pending WHERE thread_id = ?", threadId);
-        return found;
+        var rows = jdbc.query(
+                """
+                DELETE FROM agent_thread_hitl_pending
+                WHERE thread_id = ?
+                RETURNING user_message, draft_reply
+                """,
+                (rs, rowNum) -> new PendingReply(rs.getString(1), rs.getString(2)),
+                threadId);
+        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
     }
 
     @Override

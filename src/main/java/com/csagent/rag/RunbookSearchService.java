@@ -1,8 +1,11 @@
 package com.csagent.rag;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
@@ -44,7 +47,7 @@ public class RunbookSearchService {
     public String search(String query, String domain) {
         boolean caching = Boolean.TRUE.equals(
                 environment.getProperty("app.cache.runbooks.enabled", Boolean.class, false));
-        Object cacheKey = cacheKey(query, domain);
+        String cacheKey = cacheKey(query, domain);
 
         if (caching) {
             Cache cache = cacheManager.getCache(CACHE_NAME);
@@ -72,6 +75,19 @@ public class RunbookSearchService {
         return result;
     }
 
+    public void invalidateCache() {
+        try {
+            Cache cache = cacheManager.getCache(CACHE_NAME);
+            if (cache != null) {
+                cache.clear();
+                log.info("{} CLEAR after index update", REDIS_LOG_PREFIX);
+            }
+        }
+        catch (RuntimeException ex) {
+            log.warn("{} CLEAR failed after index update: {}", REDIS_LOG_PREFIX, ex.toString());
+        }
+    }
+
     private String searchUncached(String query, String domain) {
         String domainFilter = normalizeDomainFilter(domain);
         SearchRequest.Builder builder = SearchRequest.builder()
@@ -93,10 +109,17 @@ public class RunbookSearchService {
         return hits.stream().map(RunbookSearchService::formatHit).collect(Collectors.joining("\n---\n"));
     }
 
-    private static Object cacheKey(String query, String domain) {
+    private static String cacheKey(String query, String domain) {
         String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
         String d = domain == null ? "" : domain.trim().toLowerCase(Locale.ROOT);
-        return Objects.hash(q, d);
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest((q + '\0' + d).getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(hash);
+        }
+        catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 unavailable", ex);
+        }
     }
 
     private static String formatHit(Document doc) {

@@ -1,9 +1,15 @@
 export async function askAgent(message, threadId, hitl = 'off') {
-  const params = new URLSearchParams({ message, hitl });
+  const headers = { 'Content-Type': 'application/json' };
+  const body = { message, hitl };
   if (threadId?.trim()) {
-    params.set('threadId', threadId.trim());
+    body.threadId = threadId.trim();
+    headers['X-Agent-Thread-Id'] = body.threadId;
   }
-  const res = await fetch(`/api/agent?${params}`);
+  const res = await fetch('/api/agent', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body),
+  });
   if (!res.ok) {
     const text = await res.text();
     throw new Error(text || `Agent request failed (${res.status})`);

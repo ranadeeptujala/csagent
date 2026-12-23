@@ -133,9 +133,9 @@ public class LokiLogClient {
             }
         }
         String keywords = StringUtils.hasText(logqlOrKeywords) ? logqlOrKeywords.strip() : "disconnect";
-        String pattern = keywords.replaceAll("\\s+", "|");
+        String pattern = keywordRegex(keywords);
         String job = StringUtils.hasText(jobLabel) ? jobLabel.strip() : "csagent-demo";
-        StringBuilder expr = new StringBuilder("{job=\"").append(escapeLogqlRegex(job)).append("\"} |~ \"(?i)(")
+        StringBuilder expr = new StringBuilder("{job=\"").append(escapeLogqlString(job)).append("\"} |~ \"(?i)(")
                 .append(pattern)
                 .append(")\"");
         if (StringUtils.hasText(gameId)) {
@@ -145,6 +145,21 @@ public class LokiLogClient {
             expr.append(" |~ \"").append(escapeLogqlRegex(playerId.strip())).append("\"");
         }
         return expr.toString();
+    }
+
+    private static String keywordRegex(String keywords) {
+        String[] tokens = keywords.split("\\s+");
+        StringBuilder pattern = new StringBuilder();
+        for (String token : tokens) {
+            if (token.isBlank()) {
+                continue;
+            }
+            if (!pattern.isEmpty()) {
+                pattern.append('|');
+            }
+            pattern.append(escapeLogqlRegex(token));
+        }
+        return pattern.isEmpty() ? escapeLogqlRegex("disconnect") : pattern.toString();
     }
 
     private String finalizeResult(String raw, LogQueryContext ctx) {
@@ -174,6 +189,25 @@ public class LokiLogClient {
     }
 
     private static String escapeLogqlRegex(String value) {
+        StringBuilder regexEscaped = new StringBuilder(value.length() * 2);
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (isRegexMeta(c)) {
+                regexEscaped.append('\\');
+            }
+            regexEscaped.append(c);
+        }
+        return escapeLogqlString(regexEscaped.toString());
+    }
+
+    private static boolean isRegexMeta(char c) {
+        return switch (c) {
+            case '\\', '.', '^', '$', '*', '+', '?', '(', ')', '[', ']', '{', '}', '|' -> true;
+            default -> false;
+        };
+    }
+
+    private static String escapeLogqlString(String value) {
         return value.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
