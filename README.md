@@ -13,6 +13,8 @@ Use it to learn the moving parts. Do not treat it as the source system of record
 | **Guardrails** | The agent is limited to CS/game support. Off-topic questions are refused unless runbook or tool evidence is present. HITL can pause balance/log tools and the final reply. |
 | **Observability** | Request traces, structured logs, Fluent Bit → Loki, and Grafana dashboards. See [docs/GRAFANA_TRACES.md](docs/GRAFANA_TRACES.md) and [k8s/observability/ARCHITECTURE.md](k8s/observability/ARCHITECTURE.md). |
 | **Helm** | Minikube deploy uses Helm charts for the app, nginx UI, Redis, payments MCP, and Fluent Bit. See [helm/README.md](helm/README.md). |
+| **LLM switch** | Chat can run on **Amazon Bedrock** or **GCP Vertex**. Set `APP_CHAT_PROVIDER` in `.env` and restart. |
+| **LiteLLM** | Optional OpenAI-compatible gateway on `:4000`. Spring talks to LiteLLM; LiteLLM routes to Bedrock Claude or Vertex Gemini. |
 
 ### RAG
 
@@ -71,6 +73,63 @@ Charts:
 - [`helm/fluent-bit`](helm/fluent-bit) — log shipping to host Loki
 
 Raw YAML remains in [`k8s/local`](k8s/local/README.md) if you do not want Helm.
+
+### LLM: Bedrock and GCP Vertex
+
+The sample can switch the chat model without changing agent or UI code. Put the choice in `.env`:
+
+| `APP_CHAT_PROVIDER` | Chat LLM | Typical path |
+|---------------------|----------|--------------|
+| `aws` | Amazon Bedrock (Nova Lite by default, or Claude via `BEDROCK_CHAT_MODEL`) | Spring → Bedrock directly |
+| `aws-litellm` | Amazon Bedrock Claude | Spring → LiteLLM `:4000` → Bedrock |
+| `google` | GCP Vertex Gemini | Spring → LiteLLM `:4000` → Vertex |
+
+```bash
+# Amazon Bedrock
+APP_CHAT_PROVIDER=aws
+# optional: BEDROCK_CHAT_MODEL=us.amazon.nova-lite-v1:0
+
+# GCP Vertex (needs LiteLLM + GCP creds)
+APP_CHAT_PROVIDER=google
+LITELLM_CHAT_MODEL=cs-gemini
+GCP_PROJECT_ID=your-gcp-project-id
+GCP_CREDENTIALS_FILE=$HOME/.config/gcloud/application_default_credentials.json
+```
+
+Start LiteLLM before Vertex or `aws-litellm`:
+
+```bash
+./run-litellm.sh
+```
+
+RAG embeddings follow the same switch:
+
+- `aws` / `aws-litellm` → Bedrock Titan, 1024-d table `runbook_chunks`
+- `google` → Vertex `text-embedding-004` via LiteLLM, 768-d table `runbook_chunks_vertex`
+
+Do not reuse one provider’s vectors for the other. Re-ingest or seed after switching. Check the active backend with `GET /api/models/active`.
+
+On Minikube, Helm defaults to Vertex (`APP_CHAT_PROVIDER=google`). Override in `.env` before `./deploy-helm.sh`.
+
+### LiteLLM
+
+LiteLLM is the sample’s LLM gateway. The Spring app uses an OpenAI-compatible client pointed at `http://localhost:4000`. LiteLLM then calls Bedrock or Vertex using aliases in [`litellm_config.yaml`](litellm_config.yaml).
+
+| Alias | Used for |
+|-------|----------|
+| `cs-claude` | Bedrock Claude chat (`LITELLM_CHAT_MODEL=cs-claude`) |
+| `cs-gemini` | Vertex Gemini chat (`LITELLM_CHAT_MODEL=cs-gemini`) |
+| `cs-vertex-embed` | Vertex RAG embeddings when `APP_CHAT_PROVIDER=google` |
+
+```bash
+# Start the proxy (loads .env; mounts GCP creds when LITELLM_CHAT_MODEL=cs-gemini)
+./run-litellm.sh
+
+curl -sf http://localhost:4000/health/liveliness
+curl -sf http://localhost:8080/api/litellm-health
+```
+
+`aws` talks to Bedrock directly and does not need LiteLLM. `google` and `aws-litellm` do. Minikube pods reach the host proxy at `http://host.minikube.internal:4000`.
 
 **End-to-end (requirements, NFRs, design, deployment URLs):** [docs/END_TO_END.md](docs/END_TO_END.md).
 
@@ -177,19 +236,18 @@ psql -h 127.0.0.1 -p 5433 -U postgres -d postgres -c "CREATE DATABASE cs_rag;"
 
 ### Chat provider switch (AWS vs Google)
 
-Separate property files load by **`APP_CHAT_PROVIDER`** in `.env`:
+Separate property files load by **`APP_CHAT_PROVIDER`** in `.env`. See [LLM: Bedrock and GCP Vertex](#llm-bedrock-and-gcp-vertex).
 
-| `APP_CHAT_PROVIDER` | Spring profile | Backend |
-|---------------------|----------------|---------|
-| `aws` (default) | `application-aws.properties` | Bedrock direct (Nova/Claude) |
-| `google` | `application-google.properties` | Vertex Gemini via LiteLLM |
-| `aws-litellm` | `application-aws-litellm.properties` | Bedrock Claude via LiteLLM |
-
-Embeddings always use **`application-embed-aws.properties`** (Bedrock Titan).
+| `APP_CHAT_PROVIDER` | Spring profile | Chat | RAG embeddings |
+|---------------------|----------------|------|----------------|
+| `aws` (code default) | `application-aws.properties` | Bedrock direct (Nova/Claude) | Bedrock Titan, `runbook_chunks` |
+| `google` | `application-google.properties` | Vertex Gemini via LiteLLM | Vertex embed via LiteLLM, `runbook_chunks_vertex` |
+| `aws-litellm` | `application-aws-litellm.properties` | Bedrock Claude via LiteLLM | Bedrock Titan, `runbook_chunks` |
 
 ```bash
 # Google Vertex
 APP_CHAT_PROVIDER=google
+./run-litellm.sh
 mvn spring-boot:run
 
 # AWS Bedrock only
@@ -201,7 +259,7 @@ mvn spring-boot:run
 
 ### LiteLLM (optional chat gateway)
 
-Chat goes **OpenAI-compatible client → LiteLLM → Bedrock Claude or Vertex Gemini**; RAG **embeddings stay on Bedrock Titan**.
+Chat goes **OpenAI-compatible client → LiteLLM → Bedrock Claude or Vertex Gemini**. With `APP_CHAT_PROVIDER=google`, RAG embeddings also go through LiteLLM to Vertex.
 
 ```bash
 cp .env.example .env   # Bedrock key for proxy + embed
@@ -232,7 +290,7 @@ LITELLM_CHAT_MODEL=cs-gemini
 ./run-litellm.sh   # mounts GCP creds via docker-compose.litellm-gcp.yml
 ```
 
-Optional: `LITELLM_VERTEX_MODEL=vertex_ai/gemini-2.5-flash`. Embeddings stay on Bedrock Titan. See `litellm_config.yaml`.
+Optional: `LITELLM_VERTEX_MODEL=vertex_ai/gemini-3.7-flash`. For `google`, embeddings use `cs-vertex-embed`. See `litellm_config.yaml`.
 
 **Agent + MCP** (filesystem tools via `npx`; requires Node on the host):
 
