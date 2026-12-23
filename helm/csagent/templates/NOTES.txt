@@ -1,0 +1,10 @@
+csagent installed in namespace {{ .Release.Namespace }}.
+
+UI NodePort: kubectl -n {{ .Release.Namespace }} get svc csagent-nginx
+Port-forward:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/csagent-nginx 8090:80
+
+Create secret (LiteLLM key, optional Bedrock):
+  kubectl create secret generic csagent-secrets -n {{ .Release.Namespace }} \
+    --from-literal=LITELLM_API_KEY=sk-litellm-local \
+    --dry-run=client -o yaml | kubectl apply -f -

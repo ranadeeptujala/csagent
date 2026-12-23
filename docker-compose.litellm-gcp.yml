@@ -1,0 +1,8 @@
+# Optional overlay when chat goes through Vertex (LITELLM_CHAT_MODEL=cs-gemini).
+# Set GCP_CREDENTIALS_FILE in .env to a service-account JSON or gcloud ADC file on the host.
+services:
+  litellm:
+    environment:
+      GOOGLE_APPLICATION_CREDENTIALS: /app/gcp/credentials.json
+    volumes:
+      - ${GCP_CREDENTIALS_FILE}:/app/gcp/credentials.json:ro

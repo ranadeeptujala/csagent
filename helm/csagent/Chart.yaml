@@ -1,0 +1,6 @@
+apiVersion: v2
+name: csagent
+description: csagent app, UI nginx, redis, optional payments-mcp (Minikube/local)
+type: application
+version: 0.1.0
+appVersion: "0.0.1"

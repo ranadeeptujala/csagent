@@ -1,0 +1,46 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payments-mcp
+  namespace: csagent-local
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: payments-mcp
+  template:
+    metadata:
+      labels:
+        app: payments-mcp
+    spec:
+      containers:
+        - name: payments-mcp
+          image: payments-mcp:local
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 3101
+          env:
+            - name: MCP_BALANCE_API_URL
+              value: "http://csagent.csagent-local.svc.cluster.local:8080/api/player/balance"
+            - name: MCP_WITHDRAWAL_API_URL
+              value: "http://csagent.csagent-local.svc.cluster.local:8080/api/player/withdrawal"
+          resources:
+            requests:
+              memory: "64Mi"
+              cpu: "50m"
+            limits:
+              memory: "256Mi"
+              cpu: "500m"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: payments-mcp
+  namespace: csagent-local
+spec:
+  selector:
+    app: payments-mcp
+  ports:
+    - name: http
+      port: 3101
+      targetPort: 3101

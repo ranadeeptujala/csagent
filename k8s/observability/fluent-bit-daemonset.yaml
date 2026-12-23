@@ -1,0 +1,86 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: fluent-bit
+  namespace: observability
+  labels:
+    app.kubernetes.io/name: fluent-bit
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: fluent-bit
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: fluent-bit
+    spec:
+      serviceAccountName: fluent-bit
+      tolerations:
+        - operator: Exists
+      hostPID: true
+      containers:
+        - name: fluent-bit
+          image: fluent/fluent-bit:3.2.4
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            runAsUser: 0
+          env:
+            - name: LOKI_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: fluent-bit-config
+                  key: LOKI_HOST
+            - name: LOKI_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: fluent-bit-config
+                  key: LOKI_PORT
+            - name: LOKI_JOB_LABEL
+              valueFrom:
+                configMapKeyRef:
+                  name: fluent-bit-config
+                  key: LOKI_JOB_LABEL
+          volumeMounts:
+            - name: config
+              mountPath: /fluent-bit/etc/fluent-bit.conf
+              subPath: fluent-bit.conf
+            - name: config
+              mountPath: /fluent-bit/etc/parsers.conf
+              subPath: parsers.conf
+            # Minikube docker driver: CRI symlinks need both log dirs + docker container json logs.
+            - name: varlibdockercontainers
+              mountPath: /var/log/containers
+              readOnly: true
+            - name: pods
+              mountPath: /var/log/pods
+              readOnly: true
+            - name: dockercontainers
+              mountPath: /var/lib/docker/containers
+              readOnly: true
+            - name: flb-state
+              mountPath: /var/flb
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 250m
+              memory: 256Mi
+      volumes:
+        - name: config
+          configMap:
+            name: fluent-bit-config
+        - name: varlibdockercontainers
+          hostPath:
+            path: /var/log/containers
+            type: Directory
+        - name: pods
+          hostPath:
+            path: /var/log/pods
+            type: Directory
+        - name: dockercontainers
+          hostPath:
+            path: /var/lib/docker/containers
+            type: Directory
+        - name: flb-state
+          emptyDir: {}

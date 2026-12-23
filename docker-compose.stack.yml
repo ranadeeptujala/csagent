@@ -1,0 +1,53 @@
+# App + UI (nginx). Use with other compose files via ./run-docker.sh
+services:
+  csagent:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: csagent:local
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8080:8080"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      APP_CHAT_PROVIDER: ${APP_CHAT_PROVIDER:-google}
+      APP_BALANCE_STORE: ${APP_BALANCE_STORE:-postgres}
+      APP_CHECKPOINT_STORE: ${APP_CHECKPOINT_STORE:-postgres}
+      APP_AGENT_HITL_ENABLED: ${APP_AGENT_HITL_ENABLED:-true}
+      RAG_PG_URL: jdbc:postgresql://host.docker.internal:5433/cs_rag
+      RAG_PG_USER: ${RAG_PG_USER:-postgres}
+      RAG_PG_PASSWORD: ${RAG_PG_PASSWORD:-postgres}
+      PLAYER_DB_URL: jdbc:postgresql://host.docker.internal:5433/test
+      PLAYER_DB_USER: ${PLAYER_DB_USER:-postgres}
+      PLAYER_DB_PASSWORD: ${PLAYER_DB_PASSWORD:-postgres}
+      LITELLM_BASE_URL: http://litellm:4000
+      LITELLM_API_KEY: ${LITELLM_API_KEY:-sk-litellm-local}
+      LITELLM_CHAT_MODEL: ${LITELLM_CHAT_MODEL:-cs-gemini}
+      LITELLM_EMBED_MODEL: ${LITELLM_EMBED_MODEL:-cs-vertex-embed}
+      LOKI_BASE_URL: ${LOKI_BASE_URL:-http://host.docker.internal:3100}
+      SPRING_AI_MCP_CLIENT_ENABLED: "false"
+    depends_on:
+      litellm:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8080/api/models/active || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 12
+      start_period: 90s
+
+  nginx:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.nginx
+    image: csagent-ui-nginx:local
+    ports:
+      - "8088:80"
+    volumes:
+      - ./nginx/csagent-docker-compose.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      csagent:
+        condition: service_healthy

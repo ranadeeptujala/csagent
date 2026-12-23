@@ -1,0 +1,5 @@
+# Host Loki for agent log tool. Explore/query in your own Grafana install.
+services:
+  csagent:
+    environment:
+      LOKI_BASE_URL: ${LOKI_BASE_URL:-http://host.docker.internal:3100}

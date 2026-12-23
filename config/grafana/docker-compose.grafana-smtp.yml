@@ -1,0 +1,29 @@
+# Optional: Grafana with Gmail SMTP (Loki/Tempo datasources still configured in the UI).
+# Not started by csagent by default — you may already run Grafana at localhost:3000.
+#
+#   cd config/grafana
+#   cp smtp-gmail.env.example smtp-gmail.env   # edit with your Gmail + app password
+#   docker compose -f docker-compose.grafana-smtp.yml up -d
+#
+# If port 3000 is taken, change the host port or stop your existing Grafana first.
+
+services:
+  grafana:
+    image: grafana/grafana:11.5.0
+    container_name: csagent-grafana-smtp
+    ports:
+      - "3000:3000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    env_file:
+      - path: smtp-gmail.env
+        required: true
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_DEFAULT_THEME: dark
+    volumes:
+      - grafana-data:/var/lib/grafana
+
+volumes:
+  grafana-data:

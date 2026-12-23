@@ -1,0 +1,22 @@
+{
+  "mcpServers": {
+    "payments": {
+      "transport": "stdio",
+      "command": "node",
+      "args": ["mcp-servers/payments/index.mjs"],
+      "env": {
+        "MCP_BALANCE_API_URL": "http://127.0.0.1:8080/api/dummy/player/balance",
+        "MCP_WITHDRAWAL_API_URL": "http://127.0.0.1:8080/api/dummy/player/withdrawal"
+      }
+    },
+    "filesystem": {
+      "transport": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "${user.home}/Desktop/workspace/csagent"
+      ]
+    }
+  }
+}

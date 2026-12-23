@@ -1,0 +1,62 @@
+# Loki on the host (docker compose) — same as csagent LOKI_BASE_URL for local Minikube.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fluent-bit-config
+  namespace: observability
+data:
+  LOKI_HOST: "host.minikube.internal"
+  LOKI_PORT: "3100"
+  LOKI_JOB_LABEL: "csagent-demo"
+  fluent-bit.conf: |
+    [SERVICE]
+        Flush         1
+        Log_Level     info
+        Daemon        off
+        Parsers_File  parsers.conf
+        HTTP_Server   On
+        HTTP_Listen   0.0.0.0
+        HTTP_Port     2020
+
+    [INPUT]
+        Name              tail
+        Tag               kube.*
+        Path              /var/log/containers/*_csagent-local_*.log
+        Exclude_Path      /var/log/containers/*fluent-bit*.log,/var/log/containers/*_observability_*.log
+        Parser            cri
+        DB                /var/flb/flb_kube.db
+        Mem_Buf_Limit     50MB
+        Skip_Long_Lines   On
+        Refresh_Interval  5
+        Read_from_Head    Off
+
+    [FILTER]
+        Name                kubernetes
+        Match               kube.*
+        Kube_URL            https://kubernetes.default.svc:443
+        Kube_CA_File        /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+        Kube_Token_File     /var/run/secrets/kubernetes.io/serviceaccount/token
+        Kube_Tag_Prefix     kube.var.log.containers.
+        Merge_Log           On
+        Keep_Log            Off
+        K8S-Logging.Parser  On
+        K8S-Logging.Exclude On
+        Labels              On
+        Annotations         Off
+
+    [OUTPUT]
+        Name                     loki
+        Match                    kube.*
+        Host                     ${LOKI_HOST}
+        Port                     ${LOKI_PORT}
+        Labels                   job=${LOKI_JOB_LABEL}
+        Auto_kubernetes_labels   on
+        drop_single_key            on
+
+  parsers.conf: |
+    [PARSER]
+        Name        cri
+        Format      regex
+        Regex       ^(?<time>[^ ]+) (?<stream>stdout|stderr) (?<logtag>[^ ]*) (?<log>.*)$
+        Time_Key    time
+        Time_Format %Y-%m-%dT%H:%M:%S.%L%z

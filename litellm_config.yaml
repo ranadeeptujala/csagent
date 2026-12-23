@@ -1,0 +1,28 @@
+model_list:
+  # Bedrock (default). Spring alias: LITELLM_CHAT_MODEL=cs-claude
+  - model_name: cs-claude
+    litellm_params:
+      model: bedrock/us.anthropic.claude-sonnet-4-5-20250929-v1:0
+      aws_region_name: us-east-1
+
+  # Vertex Gemini. Spring alias: LITELLM_CHAT_MODEL=cs-gemini
+  # Needs GCP_PROJECT_ID + GCP_LOCATION on the LiteLLM container (+ ADC / SA mount).
+  - model_name: cs-gemini
+    litellm_params:
+      model: os.environ/LITELLM_VERTEX_MODEL
+      vertex_project: os.environ/GCP_PROJECT_ID
+      vertex_location: os.environ/GCP_LOCATION
+
+  # RAG embed when APP_CHAT_PROVIDER=google. Spring: LITELLM_EMBED_MODEL=cs-vertex-embed
+  - model_name: cs-vertex-embed
+    litellm_params:
+      model: os.environ/LITELLM_VERTEX_EMBED_MODEL
+      vertex_project: os.environ/GCP_PROJECT_ID
+      vertex_location: os.environ/GCP_LOCATION
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+
+# Vertex Gemini rejects some OpenAI params (e.g. temperature). Spring AI always sends them.
+litellm_settings:
+  drop_params: true

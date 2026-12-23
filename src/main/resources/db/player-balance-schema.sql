@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS players (
+    player_id VARCHAR(128) PRIMARY KEY,
+    balance   NUMERIC(18, 2) NOT NULL DEFAULT 0
+);

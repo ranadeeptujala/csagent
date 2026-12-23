@@ -1,0 +1,6 @@
+image: fluent/fluent-bit:3.2.4
+lokiHost: host.minikube.internal
+lokiPort: "3100"
+lokiJobLabel: csagent-demo
+# Namespace to tail (container log path *_NAMESPACE_*.log)
+logNamespace: csagent-local

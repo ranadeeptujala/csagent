@@ -1,0 +1,48 @@
+# Host Tempo for csagent OTLP + Grafana Explore Traces (TraceQL metrics need metrics_generator).
+server:
+  http_listen_port: 3200
+
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        http:
+          endpoint: 0.0.0.0:4318
+        grpc:
+          endpoint: 0.0.0.0:4317
+
+ingester:
+  max_block_duration: 5m
+
+memberlist:
+  abort_if_cluster_join_fails: false
+  bind_port: 7946
+
+metrics_generator:
+  ring:
+    kvstore:
+      store: memberlist
+  registry:
+    external_labels:
+      source: tempo
+      cluster: csagent-local
+  storage:
+    path: /var/tempo/generator/wal
+  traces_storage:
+    path: /var/tempo/generator/traces
+  processor:
+    local_blocks:
+      flush_to_storage: false
+
+storage:
+  trace:
+    backend: local
+    local:
+      path: /var/tempo/traces
+    wal:
+      path: /var/tempo/wal
+
+# Tempo 2.6 legacy overrides syntax (metrics_generator.processors under overrides.defaults is 2.7+).
+overrides:
+  metrics_generator_processors:
+    - local-blocks

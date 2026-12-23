@@ -1,0 +1,69 @@
+# Host services (Postgres, Cassandra, LiteLLM, Loki on the Mac/docker host)
+hostGateway: host.minikube.internal
+
+images:
+  csagent: csagent:local
+  nginx: csagent-ui-nginx:local
+  paymentsMcp: payments-mcp:local
+  pullPolicy: IfNotPresent
+
+csagent:
+  replicas: 1
+  nodePort: 30080
+  existingSecret: csagent-secrets
+  resources:
+    requests:
+      memory: 768Mi
+      cpu: 250m
+    limits:
+      memory: 1536Mi
+      cpu: 1500m
+
+nginx:
+  replicas: 1
+  nodePort: 30088
+
+redis:
+  enabled: true
+
+paymentsMcp:
+  enabled: true
+
+ingress:
+  enabled: true
+  className: nginx
+  hosts:
+    ui:
+      - csagent.local
+      - csagent.127.0.0.1.nip.io
+      - localhost
+    api:
+      - api.csagent.local
+      - api.csagent.127.0.0.1.nip.io
+
+config:
+  APP_CHAT_PROVIDER: google
+  APP_BALANCE_STORE: postgres
+  APP_CHECKPOINT_STORE: postgres
+  APP_AGENT_HITL_ENABLED: "true"
+  PLAYER_DB_URL: jdbc:postgresql://host.minikube.internal:5433/test
+  PLAYER_DB_USER: postgres
+  PLAYER_DB_PASSWORD: postgres
+  RAG_PG_URL: jdbc:postgresql://host.minikube.internal:5433/cs_rag
+  RAG_PG_USER: postgres
+  RAG_PG_PASSWORD: postgres
+  LITELLM_BASE_URL: http://host.minikube.internal:4000
+  LITELLM_CHAT_MODEL: cs-gemini
+  LITELLM_EMBED_MODEL: cs-vertex-embed
+  LOKI_BASE_URL: http://host.minikube.internal:3100
+  # Host Tempo (Grafana UI http://localhost:3000/a/grafana) — ./setup-observability-pipeline.sh
+  OTLP_TRACING_EXPORT_ENABLED: "true"
+  OTLP_TRACING_ENDPOINT: http://host.minikube.internal:4318/v1/traces
+  APP_LOKI_SAMPLE_ON_EMPTY: "false"
+  SPRING_AI_MCP_CLIENT_ENABLED: "true"
+  APP_BALANCE_TOOL: mcp
+  APP_BALANCE_MCP_REMOTE: "true"
+  SPRING_PROFILES_ACTIVE: google,mcp-k8s
+  APP_CACHE_RUNBOOKS: "true"
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"

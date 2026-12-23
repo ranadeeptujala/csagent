@@ -1,0 +1,7 @@
+Game disconnect runbook (sample)
+
+1. Confirm player ID and match/session ID from the ticket.
+2. Query game logs for disconnect reason codes in the last 24 hours.
+3. If reason is NETWORK_TIMEOUT, ask the player to check Wi‑Fi and retry; no compensation unless policy X applies.
+4. If reason is SERVER_KICK or CHEAT_FLAG, do not disclose anti-cheat details; escalate to Tier 2.
+5. Document resolution in the ticket and link the relevant runbook version.

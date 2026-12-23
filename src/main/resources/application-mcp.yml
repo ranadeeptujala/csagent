@@ -1,0 +1,26 @@
+# Local profile only (mvn … --spring.profiles.active=mcp).
+spring:
+  config:
+    activate:
+      on-profile: mcp
+  ai:
+    mcp:
+      client:
+        enabled: true
+        toolcallback:
+          enabled: true
+        request-timeout: 2m
+        stdio:
+          connections:
+            filesystem:
+              transport: stdio
+              command: npx
+              args:
+                - -y
+                - "@modelcontextprotocol/server-filesystem"
+                - "${MCP_FS_ROOT:${user.home}/Desktop/workspace/csagent}"
+
+logging:
+  level:
+    org.springframework.ai.mcp: INFO
+    io.modelcontextprotocol: WARN

@@ -1,0 +1,16 @@
+# Paste into your Grafana grafana.ini [smtp] section (or merge with existing file).
+# Prefer GF_SMTP_* environment variables for passwords instead of plain text in ini.
+#
+# Grafana config paths (examples):
+#   Docker:  mount this file or use env_file — docker-compose.grafana-smtp.yml
+#   macOS:   /usr/local/etc/grafana/grafana.ini (Homebrew)
+#   Linux:   /etc/grafana/grafana.ini
+
+[smtp]
+enabled = true
+host = smtp.gmail.com:587
+user = your.name@gmail.com
+password = your-app-password-16-chars
+from_address = your.name@gmail.com
+from_name = Grafana
+startTLS_policy = MandatoryStartTLS

@@ -1,0 +1,34 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: csagent-config
+  namespace: csagent-local
+data:
+  # Minikube (Mac/Win Docker driver): host.minikube.internal
+  # Linux minikube --driver=docker: often 192.168.49.1 or enable `minikube tunnel`
+  APP_CHAT_PROVIDER: "google"
+  APP_BALANCE_STORE: "postgres"
+  APP_CHECKPOINT_STORE: "postgres"
+  APP_AGENT_HITL_ENABLED: "true"
+  PLAYER_DB_URL: "jdbc:postgresql://host.minikube.internal:5433/test"
+  PLAYER_DB_USER: "postgres"
+  PLAYER_DB_PASSWORD: "postgres"
+  RAG_PG_URL: "jdbc:postgresql://host.minikube.internal:5433/cs_rag"
+  RAG_PG_USER: "postgres"
+  RAG_PG_PASSWORD: "postgres"
+  LITELLM_BASE_URL: "http://host.minikube.internal:4000"
+  LITELLM_CHAT_MODEL: "cs-gemini"
+  LITELLM_EMBED_MODEL: "cs-vertex-embed"
+  # Logs → host Loki; agent tool + your Grafana at http://localhost:3000/a/grafana
+  LOKI_BASE_URL: "http://host.minikube.internal:3100"
+  # Traces → host Tempo (./setup-observability-pipeline.sh starts csagent-tempo-host :4318); view in Grafana Tempo datasource :3200
+  OTLP_TRACING_EXPORT_ENABLED: "true"
+  OTLP_TRACING_ENDPOINT: "http://host.minikube.internal:4318/v1/traces"
+  APP_LOKI_SAMPLE_ON_EMPTY: "false"
+  SPRING_AI_MCP_CLIENT_ENABLED: "true"
+  APP_BALANCE_TOOL: "mcp"
+  APP_BALANCE_MCP_REMOTE: "true"
+  SPRING_PROFILES_ACTIVE: "google,mcp-k8s"
+  APP_CACHE_RUNBOOKS: "true"
+  REDIS_HOST: "redis"
+  REDIS_PORT: "6379"

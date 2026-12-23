@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: csagent-config
+  namespace: {{ .Release.Namespace }}
+data:
+{{- range $k, $v := .Values.config }}
+  {{ $k }}: {{ $v | replace "host.minikube.internal" $.Values.hostGateway | quote }}
+{{- end }}

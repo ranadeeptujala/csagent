@@ -1,0 +1,8 @@
+# Overrides for Minikube + local images (eval $(minikube docker-env) before build).
+hostGateway: host.minikube.internal
+
+config:
+  PLAYER_DB_URL: jdbc:postgresql://host.minikube.internal:5433/test
+  LITELLM_BASE_URL: http://host.minikube.internal:4000
+  LOKI_BASE_URL: http://host.minikube.internal:3100
+  RAG_PG_URL: jdbc:postgresql://host.minikube.internal:5433/cs_rag
