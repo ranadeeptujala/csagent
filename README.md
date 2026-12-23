@@ -1,20 +1,78 @@
 # CS Agent (`csagent`)
 
-Separate service for CS/IT: **S3 runbooks** → **Cohere embeddings** → **Cassandra** → **Claude** answers via RAG and LangGraph4j agent.
+This is a **sample project**, not a production original. It shows how a customer-support agent can be built with Spring Boot, LangGraph4j, and a small React UI. The sample ticket flow covers game disconnects, runbooks, player balance, and logs.
 
-| Concern | Technology |
-|---------|------------|
-| Generation | Bedrock Claude **or** LiteLLM profile → same Claude via proxy |
-| Embeddings (ingest + retrieve only) | Bedrock **Titan v2** by default; profile `cohere-embed` for Cohere v3 |
-| Vector store | Cassandra 5.x (JVector ANN) |
-| Runbook source | S3 PDFs + API upload |
-| Agent | LangGraph4j + `searchRunbooks` tool |
+Use it to learn the moving parts. Do not treat it as the source system of record for a live support desk.
 
-Parent demo repo `aiaws` stays a Bedrock playground; **this project is production-shaped CS chatbot code**.
+## What this sample demonstrates
+
+| Area | What you can see here |
+|------|------------------------|
+| **RAG** | Runbooks are ingested from classpath, PDF upload, or S3, embedded, and stored in **pgvector**. The agent searches them with `spring_search_runbooks`. RAG-only chat is also available at `/api/rag/chat`. |
+| **MCP** | Balance and withdrawal can go through MCP-shaped tools (`mcp_get_player_balance`, `mcp_check_player_withdrawal`). Optional Spring MCP client wiring lives under `mcp-servers/` and the `mcp` profile. |
+| **Guardrails** | The agent is limited to CS/game support. Off-topic questions are refused unless runbook or tool evidence is present. HITL can pause balance/log tools and the final reply. |
+| **Observability** | Request traces, structured logs, Fluent Bit → Loki, and Grafana dashboards. See [docs/GRAFANA_TRACES.md](docs/GRAFANA_TRACES.md) and [k8s/observability/ARCHITECTURE.md](k8s/observability/ARCHITECTURE.md). |
+| **Helm** | Minikube deploy uses Helm charts for the app, nginx UI, Redis, payments MCP, and Fluent Bit. See [helm/README.md](helm/README.md). |
+
+### RAG
+
+Support answers are grounded in indexed runbooks:
+
+1. Ingest text/PDF/S3 documents.
+2. Split, embed, and store chunks in Postgres + pgvector (`cs_rag`).
+3. Retrieve similar chunks for the ticket.
+4. Let the model answer from that context, or refuse if nothing useful was found.
+
+Player balance is **never** cached. Runbook search can be cached in Redis when `APP_CACHE_RUNBOOKS=true`.
+
+### MCP
+
+The sample can call payment tools in two styles:
+
+- **Spring AI `@Tool`**: `spring_get_player_balance`
+- **MCP**: `mcp_get_player_balance` and `mcp_check_player_withdrawal`
+
+Set `APP_BALANCE_TOOL=mcp` to use the MCP path. A remote payments MCP server is optional; the default sample keeps the tools in-process so HITL still works.
+
+### Guardrails
+
+The agent is instructed to stay in scope: disconnects, logs, wallet/balance, and billing runbooks. It should not invent policy or answer general trivia from model memory. After generation, strict grounding can replace an off-topic reply when no runbook/tool evidence is present.
+
+Human review is optional:
+
+| `hitl` | Behavior |
+|--------|----------|
+| `off` | Tools auto-run; reply returns immediately |
+| `tools` | Pause before balance/log tools |
+| `reply` | Pause so a human can edit the draft answer |
+| `full` | Both tool approval and reply review |
+
+### Observability
+
+The sample is wired for local debugging:
+
+- Micrometer/OpenTelemetry traces (`X-Trace-Id` on API responses)
+- App logs on stdout
+- On Minikube: Fluent Bit ships pod logs to Loki
+- Grafana is **your** instance, pointed at Loki — this repo does not bundle Grafana
+
+### Helm
+
+For Kubernetes, Helm is the recommended install path:
+
+```bash
+./deploy-helm.sh
+./port-forward-ui.sh   # http://127.0.0.1:8090/
+```
+
+Charts:
+
+- [`helm/csagent`](helm/csagent) — API, UI, Redis, payments MCP, Ingress
+- [`helm/fluent-bit`](helm/fluent-bit) — log shipping to host Loki
+
+Raw YAML remains in [`k8s/local`](k8s/local/README.md) if you do not want Helm.
 
 **End-to-end (requirements, NFRs, design, deployment URLs):** [docs/END_TO_END.md](docs/END_TO_END.md).
-
-**GCP clone (Vertex AI):** [`../gcp-cs-agent-clone`](../gcp-cs-agent-clone) — Gemini + `text-embedding-005`.
 
 ## Prerequisites
 
@@ -203,16 +261,18 @@ curl http://localhost:8080/api/tools
 
 ## APIs
 
-**RAG chat** (Cohere retrieve + Claude answer):
+**RAG chat** (pgvector retrieve + chat model answer):
 
 ```bash
 curl "http://localhost:8080/api/rag/chat?message=How%20do%20I%20handle%20a%20disconnect%3F"
 ```
 
-**Agent** (runbook search tool + Claude):
+**Agent** (runbook search tool + chat model). Prefer POST so long tickets are not sent as a query string:
 
 ```bash
-curl "http://localhost:8080/api/agent?message=Player%20disconnected%20mid-match&threadId=ticket-123"
+curl -X POST http://localhost:8080/api/agent \
+  -H 'Content-Type: application/json' \
+  -d '{"message":"Player disconnected mid-match","threadId":"ticket-123","hitl":"off"}'
 ```
 
 **Ingest PDF**:
@@ -232,7 +292,7 @@ S3 layout example: `s3://my-bucket/runbooks/game/disconnect-v3.pdf` → metadata
 
 ## Human-in-the-loop (HITL)
 
-LangGraph4j `approvalOn` + `MemorySaver` checkpoints pause before **balance** and **Grafana** tools. Reply review stores a draft per `threadId`.
+LangGraph4j `approvalOn` pauses before **balance** and **Grafana** tools. Checkpoints and reply drafts are stored per `threadId` (Postgres by default).
 
 | `?hitl=` | Behavior |
 |----------|----------|
