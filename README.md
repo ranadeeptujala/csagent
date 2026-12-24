@@ -4,6 +4,70 @@ This is a **sample project**, not a production original. It shows how a customer
 
 Use it to learn the moving parts. Do not treat it as the source system of record for a live support desk.
 
+## Architecture
+
+```mermaid
+flowchart TB
+  User[Support user / browser]
+
+  subgraph Access["UI access"]
+    UI[React UI]
+    NGX[nginx]
+  end
+
+  subgraph App["Spring Boot csagent"]
+    API[REST API]
+    Agent[LangGraph4j agent]
+    Guard[Guardrails + HITL]
+    RAG[RAG ingest and search]
+    Tools[Tools: runbooks, balance, logs, MCP]
+  end
+
+  subgraph Data["Data and cache"]
+    PGV[(Postgres pgvector<br/>cs_rag)]
+    PGB[(Postgres players<br/>checkpoints / HITL)]
+    REDIS[(Redis runbook cache)]
+    LOKI[(Loki logs)]
+    S3[S3 runbooks]
+  end
+
+  subgraph LLM["Chat and embeddings"]
+    LITELLM[LiteLLM :4000]
+    BEDROCK[Amazon Bedrock]
+    VERTEX[GCP Vertex]
+  end
+
+  subgraph Obs["Observability"]
+    FB[Fluent Bit]
+    GRAF[Your Grafana]
+  end
+
+  User --> NGX
+  NGX -->|static| UI
+  NGX -->|/api| API
+  UI -->|chat / HITL| NGX
+  API --> Agent
+  Agent --> Guard
+  Agent --> Tools
+  Tools --> RAG
+  RAG --> PGV
+  RAG --> REDIS
+  RAG --> S3
+  Tools --> PGB
+  Tools --> LOKI
+  Agent -->|aws| BEDROCK
+  Agent -->|google / aws-litellm| LITELLM
+  RAG -->|Titan embed| BEDROCK
+  RAG -->|Vertex embed| LITELLM
+  LITELLM --> BEDROCK
+  LITELLM --> VERTEX
+  API --> FB
+  FB --> LOKI
+  LOKI --> GRAF
+```
+
+On Minikube, Helm deploys the API, nginx UI, Redis, and optional payments MCP. Postgres, LiteLLM, and Loki stay on the host. `aws` talks to Bedrock directly. `google` and `aws-litellm` go through LiteLLM.
+
 ## What this sample demonstrates
 
 | Area | What you can see here |
