@@ -8,7 +8,7 @@ Single reference for what the system does, how it is built, and how to reach it 
 
 **csagent** is a customer-support agent for game/CS tickets: grounded answers from **runbooks (RAG)**, **disconnect logs (Loki)**, **player balance (Postgres)**, with optional **human-in-the-loop (HITL)** before sensitive tools.
 
-**In scope (this repo):** Spring Boot API, LangGraph4j agent, React UI, Minikube manifests, Loki pipeline scripts, host-side deps (Postgres, LiteLLM, Cassandra, desktop Grafana).
+**In scope (this repo):** Spring Boot API, LangGraph4j agent, React UI, Minikube manifests, Loki pipeline scripts, host-side deps (Postgres pgvector, LiteLLM, desktop Grafana).
 
 **Out of scope:** Bundled Grafana; ELK.
 
@@ -18,7 +18,7 @@ Single reference for what the system does, how it is built, and how to reach it 
 
 | ID | Requirement |
 |----|-------------|
-| FR-1 | **RAG:** Ingest runbooks (classpath, PDF upload, S3); embed + store in **Cassandra**; search via `spring_search_runbooks`. |
+| FR-1 | **RAG:** Ingest runbooks (classpath, PDF upload, S3); embed + store in **Postgres pgvector**; search via `spring_search_runbooks`. |
 | FR-2 | **Agent:** Multi-tool LangGraph flow — runbooks, balance, Loki logs — with guardrails (no invented policy). |
 | FR-3 | **Chat providers:** `APP_CHAT_PROVIDER` = `google` (Vertex via LiteLLM), `aws`, or `aws-litellm`. |
 | FR-4 | **Balance:** `spring_get_player_balance` from **Postgres** (`APP_BALANCE_STORE=postgres`); never cached. |
@@ -40,7 +40,7 @@ Single reference for what the system does, how it is built, and how to reach it 
 | NFR-4 | **Observability** | Logs: stdout → Fluent Bit → Loki (`job=csagent-demo`); redeploy `./deploy-fluent-bit.sh` if shipping stops. |
 | NFR-5 | **Grafana** | **User-owned** desktop instance `:3000`; Loki DS `http://host.docker.internal:3100`, uid `loki`. |
 | NFR-6 | **Security** | Secrets in `.env` / K8s `csagent-secrets`; not committed. HITL for high-risk tools. |
-| NFR-7 | **Scalability (local)** | Stateless API; Redis + Postgres + Cassandra on host or in-cluster Redis only. |
+| NFR-7 | **Scalability (local)** | Stateless API; Redis in-cluster; Postgres pgvector + players on host. |
 | NFR-8 | **Deploy** | `RollingUpdate`, `maxSurge` / `maxUnavailable` 25%. |
 | NFR-9 | **Access (Mac Minikube)** | Browser cannot reach pod IPs; requires **port-forward**, **local-gateway (:8090)**, or **`minikube tunnel`** (:80). |
 
@@ -67,8 +67,8 @@ flowchart TB
   end
 
   subgraph Host["Host services"]
-    PG[(Postgres :5433)]
-    CAS[(Cassandra :9042)]
+    PGR[(Postgres players :5433)]
+    PGV[(Postgres pgvector cs_rag)]
     LLM[LiteLLM :4000]
     LOKI[(Loki :3100)]
     GRAF[Grafana :3000]
@@ -79,8 +79,8 @@ flowchart TB
   NGX -->|/api/| APP
   NGX -->|/| UI static
   APP --> REDIS
-  APP --> PG
-  APP --> CAS
+  APP --> PGR
+  APP --> PGV
   APP --> LLM
   APP --> LOKI
   APP -.-> GRAF
@@ -91,8 +91,8 @@ flowchart TB
 
 | Store | Use |
 |-------|-----|
-| **Cassandra** | Runbook vectors (`runbook_chunks` / vertex table per profile). |
-| **Postgres** | Player balance, optional LangGraph checkpoints (`APP_CHECKPOINT_STORE=postgres`). |
+| **Postgres pgvector** (`cs_rag`) | Runbook vectors (`runbook_chunks` / `runbook_chunks_vertex` per profile). |
+| **Postgres** (`test` or `PLAYER_DB_URL`) | Player balance, optional LangGraph checkpoints (`APP_CHECKPOINT_STORE=postgres`). |
 | **Redis** | Runbook search cache only (`cache` name `runbooks`). |
 | **Loki** | Session/disconnect log lines for tools + Explore. |
 
@@ -100,7 +100,7 @@ flowchart TB
 
 | Tool | Backend |
 |------|---------|
-| `spring_search_runbooks` | Cassandra ANN + Redis cache |
+| `spring_search_runbooks` | Postgres pgvector + Redis cache |
 | `spring_get_player_balance` | Postgres |
 | `spring_query_grafana_logs` | Loki / Grafana API |
 
@@ -116,7 +116,7 @@ flowchart TB
 | Ingress | `Ingress/csagent` | nginx ingress class |
 | Log ship | `DaemonSet/fluent-bit` (`observability`) | → `host.minikube.internal:3100` |
 
-**Host (not in cluster):** Postgres `:5433`, Cassandra `:9042`, LiteLLM `:4000`, Loki `csagent-loki-host` `:3100`, Grafana `:3000`.
+**Host (not in cluster):** Postgres `:5433` (pgvector + players), LiteLLM `:4000`, Loki `csagent-loki-host` `:3100`, Grafana `:3000`.
 
 **Deploy:**
 

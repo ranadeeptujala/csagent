@@ -200,7 +200,8 @@ curl -sf http://localhost:8080/api/litellm-health
 ## Prerequisites
 
 - Java 21+, Maven 3.9+
-- Docker (local Cassandra)
+- Docker (Compose stack, LiteLLM proxy, optional Redis)
+- Postgres with **pgvector** on host `:5433` (RAG `cs_rag` + player balances)
 - Bedrock access: defaults are **Nova Lite** chat + **Titan Embed v2** (Amazon-only, no Cohere Marketplace). Override chat via `BEDROCK_CHAT_MODEL`. Avoid profile **`cohere-embed`** unless billing + Marketplace subscribe.
 - `AWS_BEARER_TOKEN_BEDROCK` or IAM — see `bedrock-iam-policy.json` (foundation models **and** `inference-profile/*`; required for Sonnet 4.5)
 - **`.env` is not in git.** Create it once: `cp .env.example .env` in the project root (`csagent/.env`). IntelliJ: set run configuration **Working directory** to `$PROJECT_DIR$` so `DotEnvEnvironmentPostProcessor` loads it.
@@ -233,8 +234,7 @@ cp .env.example .env
 ```bash
 cd csagent
 cp .env.example .env   # set Bedrock API key
-docker compose up -d
-# wait until Cassandra is healthy
+# Postgres on :5433 with database cs_rag (pgvector) — see below
 set -a && source .env && set +a
 mvn spring-boot:run
 ```
@@ -444,4 +444,4 @@ UI (`ui/`, port 6789): set **HITL** on step 2; approve tools / edit reply on ste
 
 ## Configuration
 
-See `src/main/resources/application.properties`. Host overrides: `SPRING_CASSANDRA_CONTACT_POINTS`, `LOKI_BASE_URL`, `APP_S3_RUNBOOKS_BUCKET`.
+See `src/main/resources/application.properties`. Host overrides: `RAG_PG_URL`, `PLAYER_DB_URL`, `LOKI_BASE_URL`, `APP_S3_RUNBOOKS_BUCKET`.

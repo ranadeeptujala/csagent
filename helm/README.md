@@ -11,7 +11,7 @@ Same behavior as `k8s/local/*.yaml` and `kubectl apply`. **`./deploy-helm.sh`** 
 
 - Built images in Minikube: `./deploy-helm.sh` / `./deploy-minikube.sh` (or either with `--skip-build`)
 - Secret `csagent-secrets` with at least `LITELLM_API_KEY`
-- Host: Loki `:3100`, Postgres `:5433`, Cassandra `:9042`, LiteLLM `:4000`
+- Host: Loki `:3100`, Postgres `:5433` (pgvector `cs_rag` + players), LiteLLM `:4000`
 
 ## Quick deploy
 

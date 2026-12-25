@@ -1,4 +1,4 @@
-# LiteLLM only — Cassandra stays on main docker compose.yml
+# LiteLLM proxy (Bedrock / Vertex). RAG vectors use Postgres pgvector on host :5433.
 services:
   litellm:
     image: ghcr.io/berriai/litellm:main-stable

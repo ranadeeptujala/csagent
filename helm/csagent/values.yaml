@@ -1,4 +1,4 @@
-# Host services (Postgres, Cassandra, LiteLLM, Loki on the Mac/docker host)
+# Host services (Postgres pgvector + players, LiteLLM, Loki on the Mac/docker host)
 hostGateway: host.minikube.internal
 
 images:

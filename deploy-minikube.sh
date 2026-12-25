@@ -61,8 +61,7 @@ else
 fi
 
 if [[ "$SKIP_DEPS" -eq 0 ]]; then
-  echo "Starting host dependencies (Cassandra)..."
-  docker compose up -d
+  echo "Checking host dependencies (Postgres pgvector, LiteLLM)..."
   if ! (nc -z localhost 5433 2>/dev/null || nc -z 127.0.0.1 5433 2>/dev/null); then
     echo "WARNING: Postgres not on :5433 — start your container (e.g. docker start postgres-test)" >&2
   fi

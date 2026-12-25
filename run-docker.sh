@@ -13,7 +13,6 @@ fi
 
 COMPOSE=(
   docker compose -p csagent
-  -f docker-compose.yml
   -f docker-compose.litellm.yml
   -f docker-compose.stack.yml
   -f docker-compose.stack-external-observability.yml
@@ -62,8 +61,7 @@ case "$ACTION" in
  API:       http://localhost:8080/api/models/active
  Loki:      ${LOKI_BASE_URL:-http://localhost:3100}  (Grafana: your desktop :3000, not started here)
  LiteLLM:   http://localhost:4000
- Postgres:  localhost:5433
- Cassandra: localhost:9042
+ Postgres:  localhost:5433 (RAG pgvector cs_rag + players)
 
  Logs:  docker compose -p csagent logs -f csagent
  Stop:  ./run-docker.sh down

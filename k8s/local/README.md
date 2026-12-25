@@ -1,6 +1,6 @@
 # csagent on local Kubernetes (Minikube / kind / Docker Desktop)
 
-The app image is **stateless**; Cassandra, Postgres, and LiteLLM are easiest to run **on the host** via Docker Compose, then point the pod at them with `host.*.internal` DNS.
+The app image is **stateless**; Postgres (pgvector + players), LiteLLM, and Loki are easiest to run **on the host**, then point the pod at them with `host.*.internal` DNS.
 
 ## Quick deploy (Minikube)
 
@@ -60,9 +60,8 @@ Override hosts with `CSAGENT_UI_HOST` / `CSAGENT_API_HOST`; port with `CSAGENT_L
 
 ```bash
 cd /path/to/csagent
-docker compose up -d                          # Cassandra :9042
-docker start postgres-test   # or your Postgres on host :5433
-./run-litellm.sh                                # LiteLLM :4000 (google/aws-litellm)
+docker start postgres-test   # or your Postgres on host :5433 (pgvector image; DBs test + cs_rag)
+./run-litellm.sh             # LiteLLM :4000 (google/aws-litellm)
 ```
 
 ## 2. Build and load the image

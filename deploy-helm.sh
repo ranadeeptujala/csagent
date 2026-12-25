@@ -15,7 +15,7 @@ usage() {
 Usage: ./deploy-helm.sh [options]
 
   --skip-build       Reuse csagent:local / nginx / payments-mcp images
-  --skip-deps        Skip docker compose Cassandra + LiteLLM check
+  --skip-deps        Skip host Postgres :5433 check + LiteLLM start
   --skip-fluent-bit  Only helm/csagent chart (no log shipping)
   -h, --help
 EOF
@@ -42,7 +42,9 @@ command -v helm >/dev/null || {
 minikube status >/dev/null 2>&1 || minikube start
 
 if [[ "$SKIP_DEPS" -eq 0 ]]; then
-  docker compose up -d
+  if ! (nc -z localhost 5433 2>/dev/null || nc -z 127.0.0.1 5433 2>/dev/null); then
+    echo "WARNING: Postgres not on :5433 — start it (e.g. docker start postgres-test) for RAG pgvector + players" >&2
+  fi
   if ! curl -sf "http://localhost:4000/health/liveliness" >/dev/null 2>&1; then
     ./run-litellm.sh
   fi
